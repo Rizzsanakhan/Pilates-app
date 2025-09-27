@@ -1,0 +1,293 @@
+openapi: 3.0.3
+info:
+  title: Dashboard API
+  version: 1.0.0
+  description: API endpoints for dashboard metrics and studio overview
+
+paths:
+  /api/dashboard/overview:
+    get:
+      summary: Get studio overview metrics for dashboard
+      tags: [Dashboard]
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Specific date for metrics (defaults to today)
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Dashboard overview data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      dailyMetrics:
+                        $ref: '#/components/schemas/DailyMetrics'
+                      upcomingClasses:
+                        type: object
+                        properties:
+                          today:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/UpcomingClass'
+                          thisWeek:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/UpcomingClass'
+
+  /api/dashboard/attendance-report:
+    get:
+      summary: Get attendance report for specified period
+      tags: [Dashboard]
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: classId
+          in: query
+          schema:
+            type: integer
+          description: Filter by specific class
+        - name: trainerId
+          in: query
+          schema:
+            type: integer
+          description: Filter by specific trainer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Attendance report data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      summary:
+                        type: object
+                        properties:
+                          totalClasses:
+                            type: integer
+                          totalAttendance:
+                            type: integer
+                          attendanceRate:
+                            type: number
+                            format: float
+                      dailyBreakdown:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            date:
+                              type: string
+                              format: date
+                            classesCount:
+                              type: integer
+                            attendanceCount:
+                              type: integer
+                            revenue:
+                              type: number
+                              format: float
+
+  /api/dashboard/revenue-report:
+    get:
+      summary: Get revenue metrics and trends
+      tags: [Dashboard]
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: daily
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Revenue report data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      currentPeriod:
+                        type: object
+                        properties:
+                          totalRevenue:
+                            type: number
+                            format: float
+                          packageSales:
+                            type: number
+                            format: float
+                          sessionRevenue:
+                            type: number
+                            format: float
+                      previousPeriod:
+                        type: object
+                        properties:
+                          totalRevenue:
+                            type: number
+                            format: float
+                          percentageChange:
+                            type: number
+                            format: float
+                      breakdown:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            period:
+                              type: string
+                            revenue:
+                              type: number
+                              format: float
+                            packagesCount:
+                              type: integer
+
+components:
+  schemas:
+    DailyMetrics:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        attendanceNumbers:
+          type: object
+          properties:
+            totalScheduled:
+              type: integer
+              description: Total clients scheduled for today
+            totalAttended:
+              type: integer
+              description: Clients who attended classes
+            totalAbsent:
+              type: integer
+              description: Clients who missed classes
+            attendanceRate:
+              type: number
+              format: float
+              description: Attendance rate as percentage
+        revenueMetrics:
+          type: object
+          properties:
+            dailyRevenue:
+              type: number
+              format: float
+              description: Revenue generated today
+            monthlyRevenue:
+              type: number
+              format: float
+              description: Revenue for current month
+            revenueTarget:
+              type: number
+              format: float
+              description: Monthly revenue target
+            targetProgress:
+              type: number
+              format: float
+              description: Progress toward monthly target (percentage)
+        classMetrics:
+          type: object
+          properties:
+            classesScheduled:
+              type: integer
+              description: Classes scheduled for today
+            classesCompleted:
+              type: integer
+              description: Classes already completed
+            averageCapacity:
+              type: number
+              format: float
+              description: Average class capacity utilization
+        clientMetrics:
+          type: object
+          properties:
+            activeClients:
+              type: integer
+              description: Total active clients
+            newClientsThisMonth:
+              type: integer
+              description: New client enrollments this month
+            expiringPackagesThisWeek:
+              type: integer
+              description: Client packages expiring this week
+
+    UpcomingClass:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        startTime:
+          type: string
+          format: time
+        endTime:
+          type: string
+          format: time
+        trainerName:
+          type: string
+        classType:
+          type: string
+          enum: [group, personal]
+        currentEnrollment:
+          type: integer
+        maxCapacity:
+          type: integer
+        shift:
+          type: string
+          enum: [morning, evening]
+        date:
+          type: string
+          format: date
+          description: Only present for weekly view
+        dayOfWeek:
+          type: integer
+          description: 0=Sunday, 1=Monday, etc.
+
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Express session cookie

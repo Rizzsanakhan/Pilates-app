@@ -1,0 +1,528 @@
+openapi: 3.0.3
+info:
+  title: Class Management API
+  version: 1.0.0
+  description: API endpoints for managing studio classes and schedules
+
+paths:
+  /api/classes:
+    get:
+      summary: Get weekly schedule of classes (calendar view)
+      tags: [Classes]
+      parameters:
+        - name: week
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Starting date of the week (YYYY-MM-DD)
+        - name: classType
+          in: query
+          schema:
+            type: string
+            enum: [group, personal]
+          description: Filter by class type
+        - name: trainerId
+          in: query
+          schema:
+            type: integer
+          description: Filter by trainer (trainers see only their classes)
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Weekly class schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      schedule:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClassScheduleItem'
+                      shiftCapacity:
+                        type: object
+                        properties:
+                          morning:
+                            type: object
+                            properties:
+                              monday:
+                                type: integer
+                                description: Number of classes scheduled
+                              tuesday:
+                                type: integer
+                              # ... other days
+                          evening:
+                            type: object
+                            properties:
+                              monday:
+                                type: integer
+                              # ... other days
+
+    post:
+      summary: Create new class (Add/Edit Class button)
+      tags: [Classes]
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClassRequest'
+      responses:
+        '201':
+          description: Class created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      class:
+                        $ref: '#/components/schemas/ClassDetail'
+        '400':
+          $ref: '#/components/responses/BusinessRuleViolation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/classes/{classId}:
+    get:
+      summary: Get class details with enrollment information
+      tags: [Classes]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Class details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      class:
+                        $ref: '#/components/schemas/ClassDetail'
+                      enrollments:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClassEnrollmentDetail'
+
+    put:
+      summary: Update class details and trainer assignment
+      tags: [Classes]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateClassRequest'
+      responses:
+        '200':
+          description: Class updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      class:
+                        $ref: '#/components/schemas/ClassDetail'
+        '400':
+          $ref: '#/components/responses/BusinessRuleViolation'
+
+    delete:
+      summary: Cancel/deactivate class
+      tags: [Classes]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Class cancelled successfully
+
+  /api/classes/{classId}/enroll:
+    post:
+      summary: Enroll client in class
+      tags: [Classes]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                clientId:
+                  type: integer
+                packageAssignmentId:
+                  type: integer
+                  description: Which package assignment to use for this enrollment
+              required: [clientId, packageAssignmentId]
+      responses:
+        '201':
+          description: Client enrolled successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      enrollment:
+                        $ref: '#/components/schemas/ClassEnrollmentDetail'
+        '400':
+          $ref: '#/components/responses/BusinessRuleViolation'
+
+  /api/classes/{classId}/attendance:
+    post:
+      summary: Mark attendance for class session (trainer function)
+      tags: [Classes]
+      parameters:
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attendanceDate:
+                  type: string
+                  format: date
+                  description: Date of the class session
+                attendanceRecords:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      clientId:
+                        type: integer
+                      status:
+                        type: string
+                        enum: [present, absent, late]
+                      notes:
+                        type: string
+              required: [attendanceDate, attendanceRecords]
+      responses:
+        '200':
+          description: Attendance marked successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      attendanceCount:
+                        type: integer
+                      absentCount:
+                        type: integer
+        '403':
+          description: Only assigned trainer can mark attendance
+
+  /api/classes/validate-schedule:
+    post:
+      summary: Validate class scheduling against business rules
+      tags: [Classes]
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trainerId:
+                  type: integer
+                dayOfWeek:
+                  type: integer
+                startTime:
+                  type: string
+                  format: time
+                excludeClassId:
+                  type: integer
+                  description: Exclude this class from conflict checking (for updates)
+      responses:
+        '200':
+          description: Schedule validation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      valid:
+                        type: boolean
+                      violations:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            rule:
+                              type: string
+                            message:
+                              type: string
+
+components:
+  schemas:
+    ClassScheduleItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        classType:
+          type: string
+          enum: [group, personal]
+        trainerId:
+          type: integer
+        trainerName:
+          type: string
+        dayOfWeek:
+          type: integer
+        startTime:
+          type: string
+          format: time
+        endTime:
+          type: string
+          format: time
+        shift:
+          type: string
+          enum: [morning, evening]
+        maxCapacity:
+          type: integer
+        currentEnrollment:
+          type: integer
+        availableSpots:
+          type: integer
+        isActive:
+          type: boolean
+
+    ClassDetail:
+      allOf:
+        - $ref: '#/components/schemas/ClassScheduleItem'
+        - type: object
+          properties:
+            description:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    CreateClassRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+        classType:
+          type: string
+          enum: [group, personal]
+        trainerId:
+          type: integer
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+        startTime:
+          type: string
+          format: time
+          description: "Must be within shift hours (7-13 or 15-21)"
+        maxCapacity:
+          type: integer
+          minimum: 1
+          maximum: 20
+      required: [name, classType, trainerId, dayOfWeek, startTime, maxCapacity]
+
+    UpdateClassRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+        trainerId:
+          type: integer
+        dayOfWeek:
+          type: integer
+          minimum: 0
+          maximum: 6
+        startTime:
+          type: string
+          format: time
+        maxCapacity:
+          type: integer
+          minimum: 1
+          maximum: 20
+        isActive:
+          type: boolean
+
+    ClassEnrollmentDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        clientId:
+          type: integer
+        clientName:
+          type: string
+        packageAssignmentId:
+          type: integer
+        packageName:
+          type: string
+        enrollmentDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [enrolled, cancelled, completed]
+
+  responses:
+    BusinessRuleViolation:
+      description: Business rule or studio constitution violation
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: BUSINESS_RULE_VIOLATION
+                  message:
+                    type: string
+                    example: "Shift capacity exceeded: morning shift already has 6 classes"
+                  details:
+                    type: object
+                    properties:
+                      rule:
+                        type: string
+                      currentCount:
+                        type: integer
+                      maxAllowed:
+                        type: integer
+
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: UNAUTHORIZED
+                  message:
+                    type: string
+                    example: Authentication required
+
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: FORBIDDEN
+                  message:
+                    type: string
+                    example: Only owners can create classes
+
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Express session cookie

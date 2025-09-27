@@ -1,0 +1,444 @@
+openapi: 3.0.3
+info:
+  title: Client Management API
+  version: 1.0.0
+  description: API endpoints for managing studio clients
+
+paths:
+  /api/clients:
+    get:
+      summary: Get list of clients with search and filter capabilities
+      tags: [Clients]
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by client name (first or last name)
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, inactive, suspended]
+          description: Filter by client status
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: List of clients
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      clients:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClientSummary'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      totalPages:
+                        type: integer
+                      totalCount:
+                        type: integer
+
+    post:
+      summary: Create new client (Add New Client button)
+      tags: [Clients]
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClientRequest'
+      responses:
+        '201':
+          description: Client created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      client:
+                        $ref: '#/components/schemas/ClientDetail'
+                  message:
+                    type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/clients/{clientId}:
+    get:
+      summary: Get client profile details
+      tags: [Clients]
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Client profile details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      client:
+                        $ref: '#/components/schemas/ClientDetail'
+                      packages:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/PackageAssignment'
+                      upcomingClasses:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClassEnrollment'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      summary: Update client details and package status
+      tags: [Clients]
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateClientRequest'
+      responses:
+        '200':
+          description: Client updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      client:
+                        $ref: '#/components/schemas/ClientDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      summary: Deactivate client (soft delete)
+      tags: [Clients]
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Client deactivated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+
+  /api/clients/{clientId}/packages:
+    post:
+      summary: Assign new package to client
+      tags: [Clients]
+      parameters:
+        - name: clientId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                packageId:
+                  type: integer
+                  description: ID of the package to assign
+                purchaseDate:
+                  type: string
+                  format: date
+                  description: Date package was purchased
+              required: [packageId]
+      responses:
+        '201':
+          description: Package assigned successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      packageAssignment:
+                        $ref: '#/components/schemas/PackageAssignment'
+
+components:
+  schemas:
+    ClientSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, suspended]
+        enrollmentDate:
+          type: string
+          format: date-time
+        activePackages:
+          type: integer
+          description: Count of active package assignments
+
+    ClientDetail:
+      allOf:
+        - $ref: '#/components/schemas/ClientSummary'
+        - type: object
+          properties:
+            emergencyContact:
+              type: string
+            healthConsiderations:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    CreateClientRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        emergencyContact:
+          type: string
+          maxLength: 100
+        healthConsiderations:
+          type: string
+        packageId:
+          type: integer
+          description: Initial package to assign
+      required: [firstName, lastName, email]
+
+    UpdateClientRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        emergencyContact:
+          type: string
+          maxLength: 100
+        healthConsiderations:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive, suspended]
+
+    PackageAssignment:
+      type: object
+      properties:
+        id:
+          type: integer
+        packageId:
+          type: integer
+        packageName:
+          type: string
+        purchaseDate:
+          type: string
+          format: date-time
+        expirationDate:
+          type: string
+          format: date-time
+        sessionsUsed:
+          type: integer
+        sessionsRemaining:
+          type: integer
+        status:
+          type: string
+          enum: [active, expired, exhausted]
+
+    ClassEnrollment:
+      type: object
+      properties:
+        id:
+          type: integer
+        classId:
+          type: integer
+        className:
+          type: string
+        dayOfWeek:
+          type: integer
+        startTime:
+          type: string
+          format: time
+        trainerName:
+          type: string
+        enrollmentDate:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [enrolled, cancelled, completed]
+
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: VALIDATION_ERROR
+                  message:
+                    type: string
+                  details:
+                    type: object
+
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: UNAUTHORIZED
+                  message:
+                    type: string
+                    example: Authentication required
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: NOT_FOUND
+                  message:
+                    type: string
+                    example: Client not found
+
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Express session cookie

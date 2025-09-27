@@ -1,0 +1,472 @@
+openapi: 3.0.3
+info:
+  title: Trainer API
+  version: 1.0.0
+  description: API endpoints for trainer-specific functionality
+
+paths:
+  /api/trainers:
+    get:
+      summary: Get list of all trainers (owners only)
+      tags: [Trainers]
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: List of trainers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      trainers:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TrainerSummary'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    post:
+      summary: Create new trainer account (owners only)
+      tags: [Trainers]
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTrainerRequest'
+      responses:
+        '201':
+          description: Trainer created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      trainer:
+                        $ref: '#/components/schemas/TrainerDetail'
+
+  /api/trainers/{trainerId}:
+    get:
+      summary: Get trainer details
+      tags: [Trainers]
+      parameters:
+        - name: trainerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Trainer details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      trainer:
+                        $ref: '#/components/schemas/TrainerDetail'
+        '403':
+          description: Trainers can only view their own profile
+
+    put:
+      summary: Update trainer details
+      tags: [Trainers]
+      parameters:
+        - name: trainerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTrainerRequest'
+      responses:
+        '200':
+          description: Trainer updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      trainer:
+                        $ref: '#/components/schemas/TrainerDetail'
+
+  /api/trainers/{trainerId}/schedule:
+    get:
+      summary: Get trainer's scheduled classes for the week
+      tags: [Trainers]
+      parameters:
+        - name: trainerId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: week
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Starting date of the week (defaults to current week)
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Trainer's weekly schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      schedule:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/TrainerClassSchedule'
+                      weekDates:
+                        type: object
+                        properties:
+                          startDate:
+                            type: string
+                            format: date
+                          endDate:
+                            type: string
+                            format: date
+        '403':
+          description: Trainers can only view their own schedule
+
+  /api/trainers/{trainerId}/classes/{classId}/attendance:
+    get:
+      summary: Get class enrollment for attendance marking
+      tags: [Trainers]
+      parameters:
+        - name: trainerId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+          description: Date of the class session
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Class enrollment and attendance data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      class:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          name:
+                            type: string
+                          date:
+                            type: string
+                            format: date
+                          startTime:
+                            type: string
+                            format: time
+                      enrolledClients:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            clientId:
+                              type: integer
+                            clientName:
+                              type: string
+                            enrollmentId:
+                              type: integer
+                            previousAttendance:
+                              type: object
+                              properties:
+                                status:
+                                  type: string
+                                  enum: [present, absent, late]
+                                markedAt:
+                                  type: string
+                                  format: date-time
+                              nullable: true
+        '403':
+          description: Only assigned trainer can view attendance
+
+    post:
+      summary: Mark attendance for trainer's class
+      tags: [Trainers]
+      parameters:
+        - name: trainerId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: classId
+          in: path
+          required: true
+          schema:
+            type: integer
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attendanceDate:
+                  type: string
+                  format: date
+                attendanceRecords:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      clientId:
+                        type: integer
+                      enrollmentId:
+                        type: integer
+                      status:
+                        type: string
+                        enum: [present, absent, late]
+                      notes:
+                        type: string
+                    required: [clientId, enrollmentId, status]
+              required: [attendanceDate, attendanceRecords]
+      responses:
+        '200':
+          description: Attendance marked successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      attendanceCount:
+                        type: integer
+                      absentCount:
+                        type: integer
+                      lateCount:
+                        type: integer
+        '403':
+          description: Only assigned trainer can mark attendance
+
+components:
+  schemas:
+    TrainerSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        specializations:
+          type: array
+          items:
+            type: string
+        role:
+          type: string
+          enum: [trainer, owner]
+        isActive:
+          type: boolean
+        weeklyClassCount:
+          type: integer
+          description: Number of classes assigned this week
+
+    TrainerDetail:
+      allOf:
+        - $ref: '#/components/schemas/TrainerSummary'
+        - type: object
+          properties:
+            phone:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    CreateTrainerRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          description: Must be at least 8 characters
+        phone:
+          type: string
+        specializations:
+          type: array
+          items:
+            type: string
+        role:
+          type: string
+          enum: [trainer, owner]
+          default: trainer
+      required: [firstName, lastName, email, password]
+
+    UpdateTrainerRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 2
+          maxLength: 50
+        phone:
+          type: string
+        specializations:
+          type: array
+          items:
+            type: string
+        isActive:
+          type: boolean
+        password:
+          type: string
+          minLength: 8
+          description: Only include if changing password
+
+    TrainerClassSchedule:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        classType:
+          type: string
+          enum: [group, personal]
+        dayOfWeek:
+          type: integer
+        startTime:
+          type: string
+          format: time
+        endTime:
+          type: string
+          format: time
+        shift:
+          type: string
+          enum: [morning, evening]
+        maxCapacity:
+          type: integer
+        currentEnrollment:
+          type: integer
+        nextSessionDate:
+          type: string
+          format: date
+          description: Next occurrence of this class
+        enrolledClients:
+          type: array
+          items:
+            type: object
+            properties:
+              clientId:
+                type: integer
+              clientName:
+                type: string
+              hasHealthConsiderations:
+                type: boolean
+                description: Whether client has health considerations to review
+
+  responses:
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success:
+                type: boolean
+                example: false
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: FORBIDDEN
+                  message:
+                    type: string
+
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+      description: Express session cookie
